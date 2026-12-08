@@ -259,7 +259,7 @@ header.top{position:sticky;top:0;z-index:4;background:var(--bg);padding:12px 16p
         <div class="people" id="people"></div>
         <div class="menu">
           <button class="menuitem" id="btnShare" type="button"><span>Compartilhar código</span><span class="chev">›</span></button>
-          <button class="menuitem" id="btnRename" type="button"><span>Editar nome</span><span class="chev">›</span></button>
+          <button class="menuitem" id="btnRename" type="button"><span>Editar agenda</span><span class="chev">›</span></button>
         </div>
       </div>
       <div class="card">
@@ -318,7 +318,7 @@ header.top{position:sticky;top:0;z-index:4;background:var(--bg);padding:12px 16p
 <script>
 (function(){
   const CFG = window.AGENDA_CONFIG || {};
-  const APP_VERSION = "14";   // manter igual ao arquivo version.txt
+  const APP_VERSION = "15";   // manter igual ao arquivo version.txt
   const $ = id => document.getElementById(id);
   const pad = n => String(n).padStart(2,"0");
   const ymd = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
@@ -696,11 +696,32 @@ header.top{position:sticky;top:0;z-index:4;background:var(--bg);padding:12px 16p
     const a=cur(); if(!a) return;
     const mine=!a.owner||same(a.owner,S.me);
     const err=el("div",{class:"err",role:"alert"});
-    if(!mine){ openModal2(el("h3",null,"Editar nome da agenda"), el("p",null,"Só "+a.owner+", que criou esta agenda, pode mudar o nome dela."), closeRow()); return; }
+
+    // Sair (para quem não criou) e Excluir (para quem criou)
+    const bSair=el("button",{class:"btn wide",type:"button",style:"white-space:normal"},"Sair desta agenda neste celular");
+    bSair.addEventListener("click",()=>{
+      if(!bSair.dataset.c){ bSair.dataset.c="1"; bSair.textContent="Toque de novo para sair (guarde o código se quiser voltar)"; return; }
+      closeModal2(); dropAgenda(a.code,""); setTab("cal");
+    });
+    const bDel=el("button",{class:"btn danger wide",type:"button",style:"white-space:normal"},"Excluir agenda");
+    bDel.addEventListener("click", async ()=>{
+      if(S.agendas.length<2){ err.textContent="Esta é a sua única agenda. Crie ou entre em outra antes de excluir esta."; return; }
+      if(!bDel.dataset.c){ bDel.dataset.c="1"; bDel.textContent="Toque de novo para confirmar: apaga a agenda e todos os compromissos dela, para todos"; return; }
+      bDel.disabled=true; err.textContent="";
+      try{ await rpc("agenda_remove",{p_code:a.code,p_author:S.me}); closeModal2(); dropAgenda(a.code,"Agenda “"+a.name+"” excluída."); setTab("cal"); }
+      catch(e){ err.textContent=agErr(e); bDel.disabled=false; }
+    });
+
+    if(!mine){
+      openModal2(el("h3",null,"Editar agenda"),
+        el("p",null,"Só "+a.owner+", que criou esta agenda, pode mudar o nome ou excluí-la. Você pode sair dela neste celular."),
+        bSair, err, closeRow());
+      return;
+    }
     const nome=el("input",{id:"r-name",maxlength:"60",value:a.name});
-    const bSalvar=el("button",{class:"btn primary",type:"submit"},"Salvar");
+    const bSalvar=el("button",{class:"btn primary",type:"submit"},"Salvar nome");
     const form=el("form",{style:"display:flex;flex-direction:column;gap:12px",novalidate:""},
-      el("div",{class:"field"}, el("label",{for:"r-name"},"Nome da agenda"), nome), err,
+      el("div",{class:"field"}, el("label",{for:"r-name"},"Nome da agenda"), nome),
       el("div",{class:"actions"}, el("div",{class:"r"}, el("button",{class:"btn",type:"button",onclick:closeModal2},"Cancelar"), bSalvar)));
     form.addEventListener("submit", async ev=>{
       ev.preventDefault();
@@ -709,8 +730,8 @@ header.top{position:sticky;top:0;z-index:4;background:var(--bg);padding:12px 16p
       try{ const r=await rpc("agenda_rename",{p_code:a.code,p_name:n,p_author:S.me}); a.name=r.name; saveAgendas(); renderAgendas(); closeModal2(); }
       catch(e){ err.textContent=agErr(e); } finally{ bSalvar.disabled=false; }
     });
-    openModal2(el("h3",null,"Editar nome da agenda"), form);
-    setTimeout(()=>{ nome.focus(); nome.select(); },30);
+    openModal2(el("h3",null,"Editar agenda"), form, err, el("hr"),
+      el("p",null,"Excluir apaga esta agenda e todos os compromissos dela, para todas as pessoas. Não dá para desfazer."), bDel);
   }
 
   function openResched(e){
@@ -768,15 +789,6 @@ header.top{position:sticky;top:0;z-index:4;background:var(--bg);padding:12px 16p
       });
       kids.push(el("hr"),
         el("p",null,"Gerar um novo código tira o acesso de quem tem o código atual. Depois, envie o novo código só para quem deve continuar."), bRot);
-      const bDel=el("button",{class:"btn danger",type:"button"},"Excluir agenda");
-      bDel.addEventListener("click", async ()=>{
-        if(S.agendas.length<2){ err.textContent="Esta é a sua única agenda. Crie ou entre em outra antes de excluir esta."; return; }
-        if(!bDel.dataset.c){ bDel.dataset.c="1"; bDel.textContent="Confirmar: apaga a agenda e os compromissos dela para todos"; return; }
-        bDel.disabled=true; err.textContent="";
-        try{ await rpc("agenda_remove",{p_code:a.code,p_author:S.me}); closeModal2(); dropAgenda(a.code,"Agenda “"+a.name+"” excluída."); }
-        catch(e){ err.textContent=agErr(e); bDel.disabled=false; }
-      });
-      kids.push(el("p",null,"Excluir apaga esta agenda e todos os compromissos dela, para todas as pessoas. Não dá para desfazer."), bDel);
     }
     const bSair=el("button",{class:"linkbtn",type:"button"},"Sair desta agenda neste celular");
     bSair.addEventListener("click",()=>{
